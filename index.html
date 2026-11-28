@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D Running Character Animation</title>
+    <!-- Load Tailwind CSS for clean, responsive UI controls -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter font for clean typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Custom subtle range slider styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #10b981;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            transition: transform 0.1s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen w-screen flex flex-col justify-between relative">
+
+    <!-- Top Floating Header -->
+    <header class="absolute top-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="bg-white/85 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-sm border border-slate-200/60 pointer-events-auto">
+            <h1 class="text-sm sm:text-base font-bold text-slate-800 tracking-tight">2D Character Run Cycle</h1>
+            <p class="text-xs text-slate-500">Stylized vector animation &amp; parallax engine</p>
+        </div>
+
+        <!-- Theme Toggle Pill -->
+        <div class="bg-white/85 backdrop-blur-md p-1 rounded-2xl shadow-sm border border-slate-200/60 flex items-center gap-1 pointer-events-auto">
+            <button id="btnDay" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all bg-emerald-500 text-white shadow-sm flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                Daylight
+            </button>
+            <button id="btnSunset" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all text-slate-600 hover:bg-slate-100 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                Golden Sunset
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Full-Viewport Canvas -->
+    <main class="flex-1 w-full h-full relative">
+        <canvas id="sceneCanvas"></canvas>
+    </main>
+
+    <!-- Bottom Interactive Controls Bar -->
+    <footer class="absolute bottom-5 left-1/2 -translate-x-1/2 z-10 w-[92%] max-w-lg">
+        <div class="bg-white/90 backdrop-blur-md px-5 py-3.5 rounded-2xl shadow-lg border border-slate-200/80 flex items-center justify-between gap-4">
+            
+            <!-- Play / Pause Button -->
+            <button id="btnPlayPause" class="w-10 h-10 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white flex items-center justify-center shadow-sm transition-all shrink-0" aria-label="Play or Pause">
+                <!-- Pause Icon (default when playing) -->
+                <svg id="iconPause" class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+                <!-- Play Icon (hidden initially) -->
+                <svg id="iconPlay" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+            </button>
+
+            <!-- Speed Control Slider -->
+            <div class="flex-1 flex flex-col gap-1">
+                <div class="flex justify-between items-center text-xs font-medium text-slate-600">
+                    <span>Pace / Speed</span>
+                    <span id="speedLabel" class="text-emerald-600 font-bold">1.0x</span>
+                </div>
+                <input id="speedSlider" type="range" min="0.2" max="2.5" step="0.1" value="1.0" class="w-full">
+            </div>
+
+            <!-- Reset Pace Button -->
+            <button id="btnReset" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 active:scale-95 transition-all shrink-0 border border-slate-200/80">
+                Reset
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * Single-file 2D Parallax & Stylized Character Run Cycle Animation
+         * Uses HTML5 Canvas & requestAnimationFrame for lightweight 60fps rendering.
+         */
+        (function() {
+            const canvas = document.getElementById('sceneCanvas');
+            const ctx = canvas.getContext('2d');
+
+            // UI Controls
+            const btnPlayPause = document.getElementById('btnPlayPause');
+            const iconPause = document.getElementById('iconPause');
+            const iconPlay = document.getElementById('iconPlay');
+            const speedSlider = document.getElementById('speedSlider');
+            const speedLabel = document.getElementById('speedLabel');
+            const btnReset = document.getElementById('btnReset');
+            const btnDay = document.getElementById('btnDay');
+            const btnSunset = document.getElementById('btnSunset');
+
+            // Application State
+            let isPlaying = true;
+            let speedMultiplier = 1.0;
+            let theme = 'day'; // 'day' or 'sunset'
+            let lastTimestamp = 0;
+            let runPhase = 0; // Continuous phase angle for trigonometric limb cycle
+            let worldDistance = 0; // Cumulative horizontal distance for parallax scrolling
+
+            // Viewport Dimensions (updated dynamically on resize)
+            let width = 0;
+            let height = 0;
+            let groundY = 0;
+
+            // Color Palettes for Themes
+            const palettes = {
+                day: {
+                    skyTop: '#bae6fd',      // Soft sky blue
+                    skyBottom: '#f0f9ff',   // Bright horizon white-blue
+                    sunColor: '#fde047',
+                    sunGlow: 'rgba(253, 224, 71, 0.35)',
+                    cloudFill: '#ffffff',
+                    farHill: '#cbd5e1',     // Distant skyline/hills
+                    midTree: '#86efac',     // Soft mint green foliage
+                    nearTree: '#34d399',    // Emerald foliage
+                    groundTop: '#e2e8f0',   // Clean paved pathway
+                    groundBorder: '#94a3b8',
+                    grassStrip: '#10b981',  // Lush green edge
+                    shadow: 'rgba(15, 23, 42, 0.14)'
+                },
+                sunset: {
+                    skyTop: '#fed7aa',      // Warm peach
+                    skyBottom: '#fef3c7',   // Soft golden amber
+                    sunColor: '#fb923c',
+                    sunGlow: 'rgba(251, 146, 60, 0.4)',
+                    cloudFill: '#fffbeb',
+                    farHill: '#d6d3d1',
+                    midTree: '#fcd34d',
+                    nearTree: '#f59e0b',
+                    groundTop: '#e7e5e4',
+                    groundBorder: '#a8a29e',
+                    grassStrip: '#d97706',
+                    shadow: 'rgba(67, 20, 7, 0.16)'
+                }
+            };
+
+            // Pre-generated procedural clouds & trees for seamless looping
+            const clouds = [
+                { x: 0.1, y: 0.16, scale: 1.0, speedFactor: 0.08 },
+                { x: 0.45, y: 0.11, scale: 1.3, speedFactor: 0.06 },
+                { x: 0.78, y: 0.21, scale: 0.85, speedFactor: 0.10 },
+                { x: 1.15, y: 0.14, scale: 1.15, speedFactor: 0.07 }
+            ];
+
+            const cityBlocks = [
+                { w: 70, h: 110 }, { w: 50, h: 85 }, { w: 90, h: 135 },
+                { w: 60, h: 95 }, { w: 80, h: 120 }, { w: 55, h: 75 },
+                { w: 95, h: 145 }, { w: 65, h: 100 }
+            ];
+
+            const trees = [
+                { offset: 0, scale: 1.05, type: 0 },
+                { offset: 240, scale: 0.85, type: 1 },
+                { offset: 490, scale: 1.15, type: 0 },
+                { offset: 760, scale: 0.95, type: 1 },
+                { offset: 1020, scale: 1.1, type: 0 }
+            ];
+
+            // Dust particles kicked up by footsteps
+            const dustParticles = [];
+
+            /**
+             * Resize handler ensuring crisp rendering on Retina/High-DPI screens
+             */
+            function handleResize() {
+                const dpr = window.devicePixelRatio || 1;
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = width * dpr;
+                canvas.height = height * dpr;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                groundY = height * 0.74;
+            }
+
+            window.addEventListener('resize', handleResize);
+            handleResize();
+
+            /**
+             * Interactive UI Event Listeners
+             */
+            btnPlayPause.addEventListener('click', () => {
+                isPlaying = !isPlaying;
+                if (isPlaying) {
+                    iconPause.classList.remove('hidden');
+                    iconPlay.classList.add('hidden');
+                    lastTimestamp = performance.now();
+                } else {
+                    iconPause.classList.add('hidden');
+                    iconPlay.classList.remove('hidden');
+                }
+            });
+
+            speedSlider.addEventListener('input', (e) => {
+                speedMultiplier = parseFloat(e.target.value);
+                speedLabel.textContent = speedMultiplier.toFixed(1) + 'x';
+            });
+
+            btnReset.addEventListener('click', () => {
+                speedMultiplier = 1.0;
+                speedSlider.value = '1.0';
+                speedLabel.textContent = '1.0x';
+                if (!isPlaying) {
+                    btnPlayPause.click();
+                }
+            });
+
+            function setTheme(newTheme) {
+                theme = newTheme;
+                if (theme === 'day') {
+                    btnDay.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold transition-all bg-emerald-500 text-white shadow-sm flex items-center gap-1.5';
+                    btnSunset.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold transition-all text-slate-600 hover:bg-slate-100 flex items-center gap-1.5';
+                } else {
+                    btnSunset.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold transition-all bg-amber-500 text-white shadow-sm flex items-center gap-1.5';
+                    btnDay.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold transition-all text-slate-600 hover:bg-slate-100 flex items-center gap-1.5';
+                }
+            }
+
+            btnDay.addEventListener('click', () => setTheme('day'));
+            btnSunset.addEventListener('click', () => setTheme('sunset'));
+
+            /**
+             * Spawn subtle footstep dust particles
+             */
+            function spawnDust(x, y) {
+                for (let i = 0; i < 3; i++) {
+                    dustParticles.push({
+                        x: x + (Math.random() - 0.5) * 10,
+                        y: y - Math.random() * 4,
+                        vx: -40 - Math.random() * 60,
+                        vy: -15 - Math.random() * 25,
+                        radius: 2.5 + Math.random() * 3,
+                        alpha: 0.55,
+                        life: 1.0
+                    });
+                }
+            }
+
+            /**
+             * Draw stylized fluffy cloud
+             */
+            function drawCloud(x, y, scale, color) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.scale(scale, scale);
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.arc(0, 0, 22, 0, Math.PI * 2);
+                ctx.arc(20, -6, 26, 0, Math.PI * 2);
+                ctx.arc(44, 0, 20, 0, Math.PI * 2);
+                ctx.arc(22, 8, 20, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            /**
+             * Draw stylized background tree
+             */
+            function drawTree(x, y, scale, foliageColor) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.scale(scale, scale);
+
+                // Trunk
+                ctx.fillStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.roundRect(-5, -55, 10, 55, 4);
+                ctx.fill();
+
+                // Layered stylized canopy
+                ctx.fillStyle = foliageColor;
+                ctx.beginPath();
+                ctx.arc(0, -68, 28, 0, Math.PI * 2);
+                ctx.arc(-18, -54, 20, 0, Math.PI * 2);
+                ctx.arc(18, -54, 20, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            /**
+             * Draw the parallax background environment
+             */
+            function drawEnvironment(pal) {
+                // 1. Sky Gradient
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+                skyGrad.addColorStop(0, pal.skyTop);
+                skyGrad.addColorStop(1, pal.skyBottom);
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, width, groundY);
+
+                // 2. Sun with soft ambient glow
+                const sunX = width * 0.78;
+                const sunY = height * 0.22;
+                ctx.fillStyle = pal.sunGlow;
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, 58, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = pal.sunColor;
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 3. Drifting Clouds (Slowest parallax layer)
+                clouds.forEach(c => {
+                    const loopW = width + 240;
+                    const rawX = (c.x * width - worldDistance * c.speedFactor) % loopW;
+                    const drawX = rawX < -120 ? rawX + loopW : rawX;
+                    drawCloud(drawX, c.y * height, c.scale, pal.cloudFill);
+                });
+
+                // 4. Distant Cityscape Silhouette (Dhaka-inspired subtle skyline)
+                const cityTotalW = cityBlocks.reduce((acc, b) => acc + b.w + 18, 0);
+                const cityScroll = (worldDistance * 0.18) % cityTotalW;
+                ctx.fillStyle = pal.farHill;
+                for (let startX = -cityScroll; startX < width + cityTotalW; startX += cityTotalW) {
+                    let curX = startX;
+                    for (let i = 0; i < cityBlocks.length; i++) {
+                        const b = cityBlocks[i];
+                        ctx.beginPath();
+                        ctx.roundRect(curX, groundY - b.h, b.w, b.h + 10, [6, 6, 0, 0]);
+                        ctx.fill();
+
+                        // Subtle architectural dome/arch accent on select buildings
+                        if (i === 2 || i === 6) {
+                            ctx.beginPath();
+                            ctx.arc(curX + b.w / 2, groundY - b.h, b.w * 0.32, Math.PI, 0);
+                            ctx.fill();
+                        }
+                        curX += b.w + 18;
+                    }
+                }
+
+                // 5. Midground Stylized Trees (Medium parallax layer)
+                const treeSpan = 1280;
+                const treeScroll = (worldDistance * 0.45) % treeSpan;
+                for (let base = -treeScroll; base < width + treeSpan; base += treeSpan) {
+                    trees.forEach(t => {
+                        drawTree(base + t.offset, groundY, t.scale, pal.midTree);
+                    });
+                }
+
+                // 6. Ground Pathway & Lush Border
+                ctx.fillStyle = pal.grassStrip;
+                ctx.fillRect(0, groundY - 6, width, 10);
+
+                ctx.fillStyle = pal.groundTop;
+                ctx.fillRect(0, groundY + 4, width, height - groundY);
+
+                // Subtle scrolling pathway dashes to accentuate forward speed
+                const dashSpacing = 90;
+                const dashOffset = worldDistance % dashSpacing;
+                ctx.fillStyle = pal.groundBorder;
+                for (let x = -dashOffset; x < width; x += dashSpacing) {
+                    ctx.beginPath();
+                    ctx.roundRect(x, groundY + 26, 36, 4, 2);
+                    ctx.fill();
+                }
+            }
+
+            /**
+             * Draw an articulated 2-segment limb (Arm or Leg)
+             */
+            function drawArticulatedLimb(hipX, hipY, upperLen, lowerLen, upperAngle, lowerAngle, color, widthUpper, widthLower, isLeg) {
+                ctx.save();
+                ctx.translate(hipX, hipY);
+                ctx.rotate(upperAngle);
+
+                // Upper segment (Thigh / Upper arm)
+                ctx.strokeStyle = color;
+                ctx.lineWidth = widthUpper;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(0, upperLen);
+                ctx.stroke();
+
+                // Joint (Knee / Elbow)
+                ctx.translate(0, upperLen);
+                ctx.rotate(lowerAngle);
+
+                // Lower segment (Calf / Forearm)
+                ctx.lineWidth = widthLower;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(0, lowerLen);
+                ctx.stroke();
+
+                // Extremity (Simple Sandal/Foot or Hand)
+                ctx.translate(0, lowerLen);
+                if (isLeg) {
+                    // Stylized sandal / flat shoe
+                    ctx.fillStyle = '#334155';
+                    ctx.beginPath();
+                    ctx.roundRect(-5, -2, 20, 7, 3.5);
+                    ctx.fill();
+                } else {
+                    // Stylized hand
+                    ctx.fillStyle = '#e6b89c';
+                    ctx.beginPath();
+                    ctx.arc(0, 1, 5.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+
+            /**
+             * Draw the stylized caricature/character of former Bangladeshi PM Sheikh Hasina
+             * Features:
+             * - Traditional light-colored cotton/jamdani saree with green & crimson border
+             * - Flowing saree anchal (pallu) reacting dynamically to running motion
+             * - Signature hair tied neatly in a low bun
+             * - Distinctive glasses, warm determined expression
+             * - Fluid sinusoidal run cycle with torso lean and vertical bounce
+             */
+            function drawCharacter(centerX, baseGroundY, phase, pal) {
+                // Kinematics derived from sinusoidal run phase
+                const stride = Math.sin(phase);
+                const oppositeStride = Math.sin(phase + Math.PI);
+                // Vertical bounce happens twice per full stride cycle
+                const bounce = Math.abs(Math.cos(phase)) * 11;
+                const torsoLean = 0.22 + Math.sin(phase * 2) * 0.03; // Forward athletic lean
+
+                // Dynamic ground shadow scaling with jump height
+                const shadowScale = 1 - (bounce / 38);
+                ctx.fillStyle = pal.shadow;
+                ctx.beginPath();
+                ctx.ellipse(centerX, baseGroundY + 8, 36 * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Character root position
+                const hipX = centerX;
+                const hipY = baseGroundY - 64 - bounce;
+
+                ctx.save();
+                ctx.translate(hipX, hipY);
+
+                // --- 1. BACK ARM (Left arm) ---
+                const backArmUpperAngle = oppositeStride * 0.72 - 0.15;
+                const backArmLowerAngle = -0.85 - Math.max(0, -oppositeStride) * 0.45;
+                drawArticulatedLimb(
+                    2, -46,
+                    22, 20,
+                    backArmUpperAngle, backArmLowerAngle,
+                    '#dcb094', 8.5, 7, false
+                );
+
+                // --- 2. BACK LEG (Left leg) ---
+                const backLegUpper = oppositeStride * 0.68 - 0.1;
+                const backLegKnee = Math.max(0, Math.sin(phase + Math.PI * 0.65)) * 1.15 + 0.15;
+                drawArticulatedLimb(
+                    0, 2,
+                    28, 28,
+                    backLegUpper, backLegKnee,
+                    '#cba085', 11, 9, true
+                );
+
+                // --- 3. FLOWING SAREE PLEATS / SKIRT DRAPE ---
+                // Moves dynamically with the legs while maintaining traditional saree silhouette
+                ctx.save();
+                ctx.rotate(torsoLean * 0.4);
+                const skirtSwingBack = Math.min(backLegUpper, frontLegAngleCalc(stride)) * 16 - 14;
+                const skirtSwingFront = Math.max(backLegUpper, frontLegAngleCalc(stride)) * 18 + 16;
+
+                // Main Saree Drape Body (Off-white / Cream Jamdani base)
+                ctx.fillStyle = '#fafaf9';
+                ctx.beginPath();
+                ctx.moveTo(-13, -10);
+                ctx.lineTo(14, -10);
+                ctx.quadraticCurveTo(20, 22, skirtSwingFront, 48);
+                ctx.lineTo(skirtSwingBack, 48);
+                ctx.quadraticCurveTo(-18, 22, -13, -10);
+                ctx.closePath();
+                ctx.fill();
+
+                // Traditional Saree Bottom Border (Emerald Green & Crimson Red)
+                ctx.strokeStyle = '#059669'; // Emerald green
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(skirtSwingBack + 1, 45);
+                ctx.lineTo(skirtSwingFront - 1, 45);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#dc2626'; // Crimson accent
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(skirtSwingBack + 2, 41);
+                ctx.lineTo(skirtSwingFront - 2, 41);
+                ctx.stroke();
+
+                // Subtle vertical saree pleats
+                ctx.strokeStyle = '#e7e5e4';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(0, -4);
+                ctx.lineTo(2, 42);
+                ctx.moveTo(6, -4);
+                ctx.lineTo(10, 42);
+                ctx.stroke();
+                ctx.restore();
+
+                // --- 4. FRONT LEG (Right leg) ---
+                const frontLegUpper = stride * 0.68 - 0.1;
+                const frontLegKnee = Math.max(0, Math.sin(phase - Math.PI * 0.35)) * 1.15 + 0.15;
+                drawArticulatedLimb(
+                    0, 2,
+                    28, 28,
+                    frontLegUpper, frontLegKnee,
+                    '#e6b89c', 11.5, 9.5, true
+                );
+
+                // --- 5. TORSO, BLOUSE & SAREE PALLU ---
+                ctx.save();
+                ctx.rotate(torsoLean);
+
+                // Torso / Blouse base (Soft cream-white)
+                ctx.fillStyle = '#f5f5f4';
+                ctx.beginPath();
+                ctx.roundRect(-14, -52, 28, 46, 12);
+                ctx.fill();
+
+                // Diagonal Saree Pallu (Drape across shoulder with green & red border)
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.moveTo(-12, -10);
+                ctx.lineTo(13, -46);
+                ctx.lineTo(2, -52);
+                ctx.lineTo(-15, -24);
+                ctx.closePath();
+                ctx.fill();
+
+                // Green & Red Border along the diagonal Saree Pallu
+                ctx.strokeStyle = '#059669';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(-13, -13);
+                ctx.lineTo(11, -47);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#dc2626';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(-10, -11);
+                ctx.lineTo(13, -44);
+                ctx.stroke();
+
+                // --- 6. FLOWING SAREE ANCHAL (Trailing scarf/end behind shoulder) ---
+                const wave1 = Math.sin(phase * 1.5) * 7;
+                const wave2 = Math.cos(phase * 1.5 - 0.8) * 10;
+                ctx.save();
+                ctx.translate(-8, -46);
+
+                // Anchal fabric
+                ctx.fillStyle = '#fafaf9';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.bezierCurveTo(-24, -4 + wave1, -46, 8 + wave2, -64, 2 + wave1);
+                ctx.lineTo(-60, 18 + wave1);
+                ctx.bezierCurveTo(-42, 22 + wave2, -20, 12 + wave1, -2, 12);
+                ctx.closePath();
+                ctx.fill();
+
+                // Anchal green & red border
+                ctx.strokeStyle = '#059669';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(-2, 11);
+                ctx.bezierCurveTo(-20, 11 + wave1, -42, 21 + wave2, -60, 17 + wave1);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#dc2626';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-2, 8);
+                ctx.bezierCurveTo(-20, 8 + wave1, -42, 18 + wave2, -61, 14 + wave1);
+                ctx.stroke();
+                ctx.restore();
+
+                // --- 7. HEAD, HAIR BUN, GLASSES & EXPRESSION ---
+                ctx.save();
+                // Subtle counter-rotation so head stays steady and focused forward
+                ctx.translate(2, -66);
+                ctx.rotate(-torsoLean * 0.65 + Math.sin(phase * 2) * 0.03);
+
+                // Neck
+                ctx.fillStyle = '#e6b89c';
+                ctx.fillRect(-5, 6, 10, 11);
+
+                // Hair Bun (Signature low bun at the back of the head)
+                const bunBounce = Math.sin(phase * 2 - 0.5) * 1.5;
+                ctx.fillStyle = '#1e293b'; // Dark hair with subtle silver-slate sheen
+                ctx.beginPath();
+                ctx.arc(-17, -1 + bunBounce, 10.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Bun hair-tie accent
+                ctx.strokeStyle = '#059669';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(-14, -1 + bunBounce, 9, -0.8, 0.8);
+                ctx.stroke();
+
+                // Face Shape (Warm stylized caricature proportions)
+                ctx.fillStyle = '#eec2a6';
+                ctx.beginPath();
+                ctx.arc(0, -4, 15.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Hair Cap & Neat Side Parting
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.arc(-1, -6, 16, Math.PI * 0.82, Math.PI * 2.02);
+                ctx.quadraticCurveTo(8, -11, -4, -9);
+                ctx.quadraticCurveTo(-13, -7, -14, 3);
+                ctx.closePath();
+                ctx.fill();
+
+                // Subtle silver streak in hair for authentic stylized detail
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(-2, -6, 14, Math.PI * 1.15, Math.PI * 1.65);
+                ctx.stroke();
+
+                // Signature Eyeglasses (Thin dark frames)
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 1.8;
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                // Front lens
+                ctx.beginPath();
+                ctx.roundRect(4, -8, 9, 6.5, 2);
+                ctx.fill();
+                ctx.stroke();
+                // Temple arm of glasses
+                ctx.beginPath();
+                ctx.moveTo(4, -5.5);
+                ctx.lineTo(-6, -5);
+                ctx.stroke();
+
+                // Eye behind glasses
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(9, -4.8, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Small Bindi on forehead
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.arc(13.5, -9.5, 1.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Determined, friendly smile
+                ctx.strokeStyle = '#9a3412';
+                ctx.lineWidth = 1.6;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.arc(9.5, 2.5, 4, 0.15, Math.PI * 0.72);
+                ctx.stroke();
+
+                ctx.restore(); // End Head
+
+                // --- 8. FRONT ARM (Right arm) ---
+                const frontArmUpperAngle = stride * 0.72 - 0.15;
+                const frontArmLowerAngle = -0.85 - Math.max(0, -stride) * 0.45;
+                // Short blouse sleeve
+                ctx.save();
+                ctx.translate(0, -45);
+                ctx.rotate(frontArmUpperAngle);
+                ctx.fillStyle = '#f5f5f4';
+                ctx.beginPath();
+                ctx.roundRect(-5.5, -2, 11, 13, 4);
+                ctx.fill();
+                ctx.restore();
+
+                drawArticulatedLimb(
+                    0, -45,
+                    22, 20,
+                    frontArmUpperAngle, frontArmLowerAngle,
+                    '#eec2a6', 9, 7.5, false
+                );
+
+                ctx.restore(); // End Torso
+                ctx.restore(); // End Character Root
+            }
+
+            function frontLegAngleCalc(s) {
+                return s * 0.68 - 0.1;
+            }
+
+            /**
+             * Update and render dust particles
+             */
+            function updateAndDrawDust(dt) {
+                for (let i = dustParticles.length - 1; i >= 0; i--) {
+                    const p = dustParticles[i];
+                    p.x += p.vx * dt * speedMultiplier;
+                    p.y += p.vy * dt;
+                    p.life -= dt * 1.8;
+                    p.radius += dt * 6;
+
+                    if (p.life <= 0) {
+                        dustParticles.splice(i, 1);
+                        continue;
+                    }
+
+                    ctx.fillStyle = `rgba(148, 163, 184, ${p.life * p.alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            /**
+             * Main Animation Loop
+             */
+            let prevSinSign = 1;
+            function animate(timestamp) {
+                if (!lastTimestamp) lastTimestamp = timestamp;
+                const rawDt = (timestamp - lastTimestamp) / 1000;
+                lastTimestamp = timestamp;
+                // Clamp delta time to prevent jumps when switching browser tabs
+                const dt = Math.min(rawDt, 0.05);
+
+                const pal = palettes[theme];
+
+                if (isPlaying) {
+                    const angularVelocity = 9.2 * speedMultiplier;
+                    runPhase += angularVelocity * dt;
+                    worldDistance += 260 * speedMultiplier * dt;
+
+                    // Detect footstrike moments (zero crossings of stride sine) to spawn dust
+                    const currentSinSign = Math.sign(Math.sin(runPhase));
+                    if (currentSinSign !== prevSinSign && currentSinSign !== 0) {
+                        const charX = width < 640 ? width * 0.42 : width * 0.46;
+                        spawnDust(charX - 6, groundY + 4);
+                        prevSinSign = currentSinSign;
+                    }
+                }
+
+                // Clear canvas
+                ctx.clearRect(0, 0, width, height);
+
+                // Draw layered parallax scene
+                drawEnvironment(pal);
+
+                // Draw footstep dust behind character
+                updateAndDrawDust(isPlaying ? dt : 0);
+
+                // Draw stylized running character
+                const characterX = width < 640 ? width * 0.42 : width * 0.46;
+                drawCharacter(characterX, groundY, runPhase, pal);
+
+                requestAnimationFrame(animate);
+            }
+
+            // Start animation loop on window load
+            window.onload = function() {
+                lastTimestamp = performance.now();
+                requestAnimationFrame(animate);
+            };
+        })();
+    </script>
+</body>
+</html>
